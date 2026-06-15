@@ -105,12 +105,8 @@
 
         <div class="export-grid">
           <label>
-            <span>Excel layout</span>
-            <select id="exportPreset">
-              <option value="name">Name only</option>
-              <option value="label">One ready-made Label Text column</option>
-              <option value="full">Name + Meter</option>
-            </select>
+            <span>Excel columns</span>
+            <input type="text" value="NAMA + BILANGAN METER" disabled />
           </label>
 
           <label>
@@ -119,12 +115,6 @@
           </label>
         </div>
 
-        <label id="templateField" class="template-field" hidden>
-          <span>Label text format</span>
-          <input id="labelTemplate" type="text" value="{name} - {meter} meter" />
-          <small>Available: {name}, {meter}</small>
-        </label>
-
         <div class="export-footer">
           <p>NIIMBOT can map the Excel column to your label text field during import.</p>
           <div class="download-actions">
@@ -132,7 +122,7 @@
               Copy for Sheets
             </button>
             <button id="downloadCsvButton" class="secondary-button" type="button">
-              Open CSV
+              Download CSV
             </button>
             <button id="downloadButton" class="download-button" type="button">
               Download Excel
