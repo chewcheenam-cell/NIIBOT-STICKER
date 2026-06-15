@@ -8,9 +8,6 @@ const extractPdfButton = document.querySelector("#extractPdfButton");
 const rowsBody = document.querySelector("#rowsBody");
 const rowCount = document.querySelector("#rowCount");
 const addRowButton = document.querySelector("#addRowButton");
-const exportPreset = document.querySelector("#exportPreset");
-const templateField = document.querySelector("#templateField");
-const labelTemplate = document.querySelector("#labelTemplate");
 const fileName = document.querySelector("#fileName");
 const downloadButton = document.querySelector("#downloadButton");
 const downloadCsvButton = document.querySelector("#downloadCsvButton");
@@ -74,10 +71,6 @@ addRowButton.addEventListener("click", () => {
   rowsBody.querySelector("tr:last-child input")?.focus();
 });
 
-exportPreset.addEventListener("change", () => {
-  templateField.hidden = exportPreset.value !== "label";
-});
-
 downloadButton.addEventListener("click", async () => {
   const validRows = prepareDownloadRows();
   if (!validRows.length) {
@@ -86,8 +79,8 @@ downloadButton.addEventListener("click", async () => {
 
   setBusy(true, "Creating Excel...");
   try {
-    const blob = createExcelXmlBlob(validRows, exportPreset.value, labelTemplate.value);
-    downloadBlob(blob, `${sanitizeFileName(fileName.value || "niimbot-name-list")}.xls`);
+    const blob = createExcelWorkbook(validRows);
+    downloadBlob(blob, `${sanitizeFileName(fileName.value || "niimbot-name-list")}.xlsx`);
     setStatus("Excel downloaded");
   } catch (error) {
     setStatus(error.message, true);
@@ -100,20 +93,17 @@ downloadCsvButton.addEventListener("click", () => {
   const validRows = prepareDownloadRows();
   if (!validRows.length) return;
 
-  const csv = createCsv(validRows, exportPreset.value, labelTemplate.value);
-  const dataUrl = `data:text/csv;charset=utf-8,%EF%BB%BF${encodeURIComponent(csv)}`;
-  const opened = window.open(dataUrl, "_blank");
-  if (!opened) {
-    window.location.href = dataUrl;
-  }
-  setStatus("CSV opened — save or share it");
+  const csv = createCsv(validRows);
+  const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+  downloadBlob(blob, `${sanitizeFileName(fileName.value || "niimbot-name-list")}.csv`);
+  setStatus("CSV downloaded");
 });
 
 copyCsvButton.addEventListener("click", async () => {
   const validRows = prepareDownloadRows();
   if (!validRows.length) return;
 
-  const { headers, values } = getExportData(validRows, exportPreset.value, labelTemplate.value);
+  const { headers, values } = getExportData(validRows);
   const tabText = [headers, ...values]
     .map((row) => row.join("\t"))
     .join("\n");
@@ -306,67 +296,78 @@ function groupPdfItems(items) {
     .filter(Boolean);
 }
 
-function getExportData(dataRows, preset, template) {
-  let headers;
-  let values;
-  if (preset === "label") {
-    headers = ["Label Text"];
-    values = dataRows.map((row) => [applyTemplate(template || "{name} - {meter} meter", row)]);
-  } else if (preset === "full") {
-    headers = ["Name", "Meter"];
-    values = dataRows.map((row) => [row.name, row.meter]);
-  } else {
-    headers = ["Name"];
-    values = dataRows.map((row) => [row.name]);
-  }
-  return { headers, values };
+function getExportData(dataRows) {
+  return {
+    headers: ["NAMA", "BILANGAN METER"],
+    values: dataRows.map((row) => [row.name, row.meter]),
+  };
 }
 
-function createExcelXmlBlob(dataRows, preset, template) {
-  const { headers, values } = getExportData(dataRows, preset, template);
-  const rowsXml = [headers, ...values]
+function createExcelWorkbook(dataRows) {
+  const { headers, values } = getExportData(dataRows);
+  const sheetRows = [headers, ...values]
     .map((row, rowIndex) => {
       const cells = row
-        .map((value) => {
-          const isNumber = typeof value === "number";
-          return `<Cell${rowIndex === 0 ? ' ss:StyleID="Header"' : ""}><Data ss:Type="${isNumber ? "Number" : "String"}">${escapeXml(value)}</Data></Cell>`;
+        .map((value, columnIndex) => {
+          const reference = `${columnIndex === 0 ? "A" : "B"}${rowIndex + 1}`;
+          if (rowIndex > 0 && columnIndex === 1 && value !== "" && Number.isFinite(Number(value))) {
+            return `<c r="${reference}" s="4" t="n"><v>${Number(value)}</v></c>`;
+          }
+          const style = rowIndex === 0 ? (columnIndex === 0 ? 1 : 2) : 3;
+          return `<c r="${reference}" t="inlineStr" s="${style}"><is><t>${escapeXml(value)}</t></is></c>`;
         })
         .join("");
-      return `<Row>${cells}</Row>`;
+      return `<row r="${rowIndex + 1}">${cells}</row>`;
     })
     .join("");
 
-  const columns = headers
-    .map((header) => `<Column ss:AutoFitWidth="0" ss:Width="${header === "Label Text" ? 300 : header === "Name" ? 200 : 130}"/>`)
-    .join("");
+  const files = {
+    "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>`,
+    "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`,
+    "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheets><sheet name="Data Niimbot" sheetId="1" r:id="rId1"/></sheets>
+</workbook>`,
+    "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`,
+    "xl/styles.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF176B48"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD9D9D9"/></left><right style="thin"><color rgb="FFD9D9D9"/></right><top style="thin"><color rgb="FFD9D9D9"/></top><bottom style="thin"><color rgb="FFD9D9D9"/></bottom><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf></cellXfs>
+</styleSheet>`,
+    "xl/worksheets/sheet1.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<dimension ref="A1:B${values.length + 1}"/>
+<sheetViews><sheetView showGridLines="1" workbookViewId="0"><selection activeCell="A1" sqref="A1"/></sheetView></sheetViews>
+<sheetFormatPr baseColWidth="8" defaultRowHeight="15"/>
+<cols><col min="1" max="1" width="21" customWidth="1"/><col min="2" max="2" width="17" customWidth="1"/></cols>
+<sheetData>${sheetRows}</sheetData>
+</worksheet>`,
+  };
 
-  const xml = `<?xml version="1.0"?>
-<?mso-application progid="Excel.Sheet"?>
-<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
- xmlns:o="urn:schemas-microsoft-com:office:office"
- xmlns:x="urn:schemas-microsoft-com:office:excel"
- xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
- <Styles>
-  <Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Center"/></Style>
-  <Style ss:ID="Header">
-   <Font ss:Bold="1" ss:Color="#FFFFFF"/>
-   <Interior ss:Color="#176B48" ss:Pattern="Solid"/>
-   <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
-  </Style>
- </Styles>
- <Worksheet ss:Name="NIIMBOT Import">
-  <Table>${columns}${rowsXml}</Table>
-  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><FrozenNoSplit/><SplitHorizontal>1</SplitHorizontal><TopRowBottomPane>1</TopRowBottomPane></WorksheetOptions>
- </Worksheet>
-</Workbook>`;
-
-  return new Blob(["\uFEFF", xml], {
-    type: "application/vnd.ms-excel;charset=utf-8",
+  return new Blob([createZip(files)], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
 }
 
-function createCsv(dataRows, preset, template) {
-  const { headers, values } = getExportData(dataRows, preset, template);
+function createCsv(dataRows) {
+  const { headers, values } = getExportData(dataRows);
   return [headers, ...values]
     .map((row) => row.map(csvCell).join(","))
     .join("\r\n");
@@ -395,23 +396,71 @@ function downloadBlob(blob, downloadName) {
   const link = document.createElement("a");
   link.href = url;
   link.download = downloadName;
-  link.style.display = "none";
   document.body.append(link);
   link.click();
-  setTimeout(() => {
-    link.remove();
-    URL.revokeObjectURL(url);
-  }, 1500);
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-function applyTemplate(template, row) {
-  return template
-    .replaceAll("{name}", row.name || "")
-    .replaceAll("{meter}", row.meter || "")
-    .replace(/\s+-\s*(?=-|$)/g, " ")
-    .replace(/\s{2,}/g, " ")
-    .replace(/\s+-\s*$/g, "")
-    .trim();
+function createZip(files) {
+  const encoder = new TextEncoder();
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  Object.entries(files).forEach(([name, content]) => {
+    const nameBytes = encoder.encode(name);
+    const data = encoder.encode(content);
+    const crc = crc32(data);
+    const localHeader = new Uint8Array(30 + nameBytes.length);
+    const localView = new DataView(localHeader.buffer);
+    localView.setUint32(0, 0x04034b50, true);
+    localView.setUint16(4, 20, true);
+    localView.setUint16(6, 0x0800, true);
+    localView.setUint32(14, crc, true);
+    localView.setUint32(18, data.length, true);
+    localView.setUint32(22, data.length, true);
+    localView.setUint16(26, nameBytes.length, true);
+    localHeader.set(nameBytes, 30);
+    localParts.push(localHeader, data);
+
+    const centralHeader = new Uint8Array(46 + nameBytes.length);
+    const centralView = new DataView(centralHeader.buffer);
+    centralView.setUint32(0, 0x02014b50, true);
+    centralView.setUint16(4, 20, true);
+    centralView.setUint16(6, 20, true);
+    centralView.setUint16(8, 0x0800, true);
+    centralView.setUint32(16, crc, true);
+    centralView.setUint32(20, data.length, true);
+    centralView.setUint32(24, data.length, true);
+    centralView.setUint16(28, nameBytes.length, true);
+    centralView.setUint32(42, offset, true);
+    centralHeader.set(nameBytes, 46);
+    centralParts.push(centralHeader);
+    offset += localHeader.length + data.length;
+  });
+
+  const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+  const end = new Uint8Array(22);
+  const endView = new DataView(end.buffer);
+  endView.setUint32(0, 0x06054b50, true);
+  endView.setUint16(8, centralParts.length, true);
+  endView.setUint16(10, centralParts.length, true);
+  endView.setUint32(12, centralSize, true);
+  endView.setUint32(16, offset, true);
+
+  return new Blob([...localParts, ...centralParts, end]);
+}
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
 }
 
 function escapeXml(value) {
