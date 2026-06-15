@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NIIMBOT List to Excel</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark">N</div>
+          <div>
+            <h1>NIIMBOT List to Excel</h1>
+            <p>Paste a WhatsApp list or upload a PDF, check the names, then download Excel.</p>
+          </div>
+        </div>
+        <div class="status-pill" id="statusPill">Ready</div>
+      </header>
+
+      <section class="input-band">
+        <div class="input-panel">
+          <div class="section-heading">
+            <div>
+              <span class="step">1</span>
+              <h2>Paste customer list</h2>
+            </div>
+            <button id="sampleButton" class="text-button" type="button">Use sample</button>
+          </div>
+          <textarea
+            id="sourceText"
+            rows="12"
+            placeholder="Paste from WhatsApp, for example:
+1. Aisyah - 4 meter
+2. Kumar - 3.5 meter
+3. Mei Ling - 4 meter"
+          ></textarea>
+          <div class="source-actions">
+            <button id="parseButton" class="primary-button" type="button">Convert list</button>
+            <button id="clearSourceButton" class="secondary-button" type="button">Clear</button>
+          </div>
+        </div>
+
+        <div class="upload-panel">
+          <div class="section-heading">
+            <div>
+              <span class="step">PDF</span>
+              <h2>Or upload PDF</h2>
+            </div>
+          </div>
+          <label class="dropzone" for="pdfInput">
+            <input id="pdfInput" type="file" accept="application/pdf,.pdf" />
+            <span class="upload-symbol">↑</span>
+            <strong>Choose PDF file</strong>
+            <small>Text-based PDFs work automatically</small>
+          </label>
+          <div id="pdfInfo" class="file-info">No PDF selected</div>
+          <button id="extractPdfButton" class="secondary-button full-button" type="button" disabled>
+            Read PDF and convert
+          </button>
+        </div>
+      </section>
+
+      <section class="review-section">
+        <div class="review-toolbar">
+          <div class="section-heading compact">
+            <div>
+              <span class="step">2</span>
+              <h2>Review names</h2>
+            </div>
+          </div>
+          <div class="toolbar-actions">
+            <span id="rowCount" class="row-count">0 rows</span>
+            <button id="addRowButton" class="secondary-button" type="button">+ Add row</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="number-column">#</th>
+                <th>Name</th>
+                <th>Meter</th>
+                <th class="action-column"></th>
+              </tr>
+            </thead>
+            <tbody id="rowsBody">
+              <tr class="empty-row">
+                <td colspan="4">Paste a list or upload a PDF to begin.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="export-section">
+        <div class="section-heading">
+          <div>
+            <span class="step">3</span>
+            <h2>Download Excel for NIIMBOT</h2>
+          </div>
+        </div>
+
+        <div class="export-grid">
+          <label>
+            <span>Excel layout</span>
+            <select id="exportPreset">
+              <option value="name">Name only</option>
+              <option value="label">One ready-made Label Text column</option>
+              <option value="full">Name + Meter</option>
+            </select>
+          </label>
+
+          <label>
+            <span>File name</span>
+            <input id="fileName" type="text" value="niimbot-name-list" />
+          </label>
+        </div>
+
+        <label id="templateField" class="template-field" hidden>
+          <span>Label text format</span>
+          <input id="labelTemplate" type="text" value="{name} - {meter} meter" />
+          <small>Available: {name}, {meter}</small>
+        </label>
+
+        <div class="export-footer">
+          <p>NIIMBOT can map the Excel column to your label text field during import.</p>
+          <div class="download-actions">
+            <button id="copyCsvButton" class="secondary-button" type="button">
+              Copy for Sheets
+            </button>
+            <button id="downloadCsvButton" class="secondary-button" type="button">
+              Open CSV
+            </button>
+            <button id="downloadButton" class="download-button" type="button">
+              Download Excel
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script src="script.js"></script>
+  </body>
+</html>
